@@ -40,7 +40,7 @@ export function setAuthCookie(res: Response, token: string): void {
   const isHttps = config.CORS_ORIGIN.startsWith('https://');
   res.cookie(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/',
@@ -51,7 +51,7 @@ export function clearAuthCookie(res: Response): void {
   const isHttps = config.CORS_ORIGIN.startsWith('https://');
   res.clearCookie(AUTH_COOKIE_NAME, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
     path: '/',
   });

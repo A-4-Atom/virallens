@@ -49,6 +49,7 @@ export function ChatWorkspace({
     useState<VerifiedCitation | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const skipNextLoadRef = useRef<string | null>(null);
 
   const readyDocsCount = documents.filter(
     (d) => d.currentVersion?.status === 'ready'
@@ -57,6 +58,11 @@ export function ChatWorkspace({
   useEffect(() => {
     if (!activeConversationId) {
       setMessages([]);
+      return;
+    }
+
+    if (skipNextLoadRef.current === activeConversationId) {
+      skipNextLoadRef.current = null;
       return;
     }
 
@@ -92,6 +98,7 @@ export function ChatWorkspace({
   async function handleNewChat() {
     setError(null);
     const conv = await createConversation();
+    skipNextLoadRef.current = conv.id;
     await onConversationsChanged();
     onSelectConversation(conv.id);
     setMessages([]);
@@ -123,6 +130,7 @@ export function ChatWorkspace({
       if (!convId) {
         const created = await createConversation();
         convId = created.id;
+        skipNextLoadRef.current = convId;
         await onConversationsChanged();
         onSelectConversation(convId);
       }

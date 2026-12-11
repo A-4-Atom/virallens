@@ -24,6 +24,7 @@ export function createApp(deps: AppDependencies): {
   worker: IngestionWorker;
 } {
   const app = express();
+  app.set('trust proxy', 1);
   const worker =
     deps.worker ??
     new IngestionWorker(deps.db, deps.embeddingProvider, deps.uploadDir);
