@@ -72,7 +72,10 @@ export function verifyAndResolveCitations(
     return '';
   });
 
-  const cleanText = sanitized.replace(/[ \t]{2,}/g, ' ').trim();
+  const cleanText = sanitized
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([.,;!?])/g, '$1')
+    .trim();
   const refused = isRefusalText(cleanText);
 
   if (refused) {

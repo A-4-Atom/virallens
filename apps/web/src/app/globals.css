@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}
+
+.prose-chat table {
+  @apply w-full border-collapse text-xs my-3;
+}
+.prose-chat th,
+.prose-chat td {
+  @apply border border-slate-300 px-2.5 py-1.5 text-left align-top;
+}
+.prose-chat th {
+  @apply bg-slate-100 font-semibold text-slate-800;
+}
+.prose-chat p {
+  @apply my-2 leading-relaxed;
+}
+.prose-chat p:first-child {
+  @apply mt-0;
+}
+.prose-chat p:last-child {
+  @apply mb-0;
+}
+.prose-chat ul,
+.prose-chat ol {
+  @apply my-2 pl-5 space-y-1;
+}
+.prose-chat ul {
+  @apply list-disc;
+}
+.prose-chat ol {
+  @apply list-decimal;
+}
+.prose-chat code {
+  @apply rounded bg-slate-100 px-1 py-0.5 text-xs font-mono text-slate-800;
+}
+.prose-chat pre {
+  @apply my-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100;
+}
+.prose-chat pre code {
+  @apply bg-transparent p-0 text-inherit;
+}
