@@ -173,8 +173,16 @@ export function createChatRouter(
       res.flushHeaders();
 
       const sendEvent = (event: string, data: unknown) => {
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        if (!res.writableEnded) {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        }
       };
+
+      const heartbeat = setInterval(() => {
+        if (!res.writableEnded) {
+          res.write(': ping\n\n');
+        }
+      }, 10_000);
 
       try {
         const result = await runGroundedChatTurn({
@@ -190,11 +198,15 @@ export function createChatRouter(
 
         sendEvent('done', result);
       } catch (err) {
+        console.error('[chat] Stream error:', err);
         const message =
           err instanceof Error ? err.message : 'Failed to generate answer';
         sendEvent('error', { error: message });
       } finally {
-        res.end();
+        clearInterval(heartbeat);
+        if (!res.writableEnded) {
+          res.end();
+        }
       }
     } catch (err) {
       next(err);

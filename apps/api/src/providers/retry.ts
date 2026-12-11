@@ -2,8 +2,8 @@ export async function withRetry<T>(
   fn: () => Promise<T>,
   options: { maxAttempts?: number; baseDelayMs?: number; label?: string } = {}
 ): Promise<T> {
-  const maxAttempts = options.maxAttempts ?? 4;
-  const baseDelayMs = options.baseDelayMs ?? 1000;
+  const maxAttempts = options.maxAttempts ?? 3;
+  const baseDelayMs = options.baseDelayMs ?? 800;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -20,7 +20,7 @@ export async function withRetry<T>(
       const isRetryable =
         status === 429 ||
         (status !== undefined && status >= 500) ||
-        /429|RESOURCE_EXHAUSTED|rate limit|fetch failed|ECONNRESET|ETIMEDOUT|503|502/i.test(
+        /429|503|502|UNAVAILABLE|RESOURCE_EXHAUSTED|rate limit|fetch failed|AbortError|TimeoutError|ECONNRESET|ETIMEDOUT/i.test(
           msg
         );
 

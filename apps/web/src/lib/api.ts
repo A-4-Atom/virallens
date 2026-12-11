@@ -186,6 +186,7 @@ export async function streamQuestion(
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
+      signal: AbortSignal.timeout(90_000),
     }
   );
 

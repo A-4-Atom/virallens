@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import { config } from './config.js';
 import { runMigrations } from './db/migrate.js';
 import { pool } from './db/pool.js';
@@ -6,6 +7,9 @@ import {
   createLLMProvider,
 } from './providers/index.js';
 import { createApp } from './app.js';
+
+// Prefer IPv4 DNS order so Node fetch doesn't stall on IPv6 inside Docker
+dns.setDefaultResultOrder('ipv4first');
 
 async function main() {
   if (config.EMBEDDING_DIMENSIONS !== 768) {

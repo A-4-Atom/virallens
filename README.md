@@ -11,7 +11,7 @@ Users can sign up, upload PDFs (including table-heavy PDFs), DOCX, TXT, and Mark
 ### Prerequisites
 - Docker & Docker Compose
 - An API key for either:
-  - **Google Gemini** (`GEMINI_API_KEY` — free tier via Google AI Studio covers both `gemini-4-hydrogen` chat and `gemini-embedding-001` embeddings), **or**
+  - **Google Gemini** (`GEMINI_API_KEY` — free tier via Google AI Studio covers both `gemini-3.6-flash` chat with automatic fallback across Gemini Flash/Hydrogen models and `gemini-embedding-001` embeddings), **or**
   - **OpenAI / OpenAI-compatible** (`OPENAI_API_KEY`, setting `LLM_PROVIDER=openai` and `EMBEDDING_PROVIDER=openai`)
 
 ### 1. Configure Environment

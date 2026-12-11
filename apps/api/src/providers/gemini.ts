@@ -14,15 +14,27 @@ function requireGeminiKey(): string {
   return config.GEMINI_API_KEY;
 }
 
+const DEFAULT_CHAT_FALLBACKS = [
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-flash-lite-latest',
+  'gemini-4-hydrogen',
+];
+
 export class GeminiLLMProvider implements LLMProvider {
   readonly name = 'gemini';
   private client: GoogleGenAI;
+  private modelCandidates: string[];
 
   constructor(
     apiKey: string = requireGeminiKey(),
-    private readonly model: string = config.GEMINI_CHAT_MODEL
+    model: string = config.GEMINI_CHAT_MODEL
   ) {
     this.client = new GoogleGenAI({ apiKey });
+    this.modelCandidates = Array.from(
+      new Set([model, ...DEFAULT_CHAT_FALLBACKS])
+    );
   }
 
   async *streamChat(params: StreamChatParams): AsyncIterable<string> {
@@ -31,24 +43,47 @@ export class GeminiLLMProvider implements LLMProvider {
       parts: [{ text: m.content }],
     }));
 
-    const stream = await withRetry(
-      () =>
-        this.client.models.generateContentStream({
-          model: this.model,
-          contents,
-          config: {
-            systemInstruction: params.systemPrompt,
-            temperature: 0.1,
-          },
-        }),
-      { label: 'gemini.streamChat' }
-    );
+    let lastError: unknown;
 
-    for await (const chunk of stream) {
-      if (chunk.text) {
-        yield chunk.text;
+    for (const model of this.modelCandidates) {
+      try {
+        const stream = await withRetry(
+          () =>
+            this.client.models.generateContentStream({
+              model,
+              contents,
+              config: {
+                systemInstruction: params.systemPrompt,
+                temperature: 0.1,
+                abortSignal: AbortSignal.timeout(25_000),
+              },
+            }),
+          { label: `gemini.streamChat(${model})`, maxAttempts: 2, baseDelayMs: 600 }
+        );
+
+        let yieldedAny = false;
+        for await (const chunk of stream) {
+          if (chunk.text) {
+            yieldedAny = true;
+            yield chunk.text;
+          }
+        }
+        if (yieldedAny) {
+          return;
+        }
+        throw new Error(`Model ${model} returned an empty stream`);
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[gemini] Chat model ${model} failed (${msg.slice(0, 180)}); trying fallback if available`
+        );
       }
     }
+
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('All Gemini chat models failed');
   }
 }
 
@@ -81,6 +116,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
             config: {
               outputDimensionality: this.dimensions,
               taskType: 'RETRIEVAL_DOCUMENT',
+              abortSignal: AbortSignal.timeout(25_000),
             },
           }),
         { label: 'gemini.embedDocuments' }
@@ -113,6 +149,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
           config: {
             outputDimensionality: this.dimensions,
             taskType: 'RETRIEVAL_QUERY',
+            abortSignal: AbortSignal.timeout(15_000),
           },
         }),
       { label: 'gemini.embedQuery' }
