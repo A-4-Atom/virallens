@@ -13,6 +13,16 @@ const MAX_TEXT_CHARS = 2100;
 const OVERLAP_CHARS = 200;
 const MAX_TABLE_CHARS = 3200;
 
+function wordSafeOverlap(text: string, overlapChars: number): string {
+  if (text.length <= overlapChars) return text.trim();
+  const raw = text.slice(-overlapChars);
+  const firstBreak = raw.search(/\s+/);
+  if (firstBreak === -1 || firstBreak > raw.length - 20) {
+    return raw.trim();
+  }
+  return raw.slice(firstBreak).trim();
+}
+
 function splitParagraphs(text: string): string[] {
   const paragraphs = text
     .split(/\n{2,}/)
@@ -168,7 +178,7 @@ export function chunkExtractedBlocks(
         pendingText = `${pendingText}\n\n${piece}`;
         pendingPageEnd = block.page;
       } else {
-        const overlap = pendingText.slice(-OVERLAP_CHARS).trim();
+        const overlap = wordSafeOverlap(pendingText, OVERLAP_CHARS);
         flushPendingText();
         if (overlap.length > 40 && overlap.length + piece.length + 2 <= MAX_TEXT_CHARS) {
           pendingText = `${overlap}\n\n${piece}`;

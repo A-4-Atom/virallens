@@ -42,6 +42,14 @@ interface RawRow {
 
 const RRF_K = 60;
 
+/**
+ * Build an OR-based Postgres tsquery from natural-language user questions so
+ * conversational words ("tell", "pdf", "please") don't zero out keyword matches.
+ */
+export function buildLooseTsQuerySql(): string {
+  return `NULLIF(replace(plainto_tsquery('english', $3)::text, ' & ', ' | '), '')::tsquery`;
+}
+
 export function fuseRankings(
   vectorRows: RawRow[],
   ftsRows: RawRow[],
@@ -144,7 +152,9 @@ export async function retrieveForUser(
     [userId, vecLiteral, candidateLimit]
   );
 
-  // Full-text lexical search helps match exact clause numbers, IDs, and table cells
+  // Full-text lexical search (OR-matched after stopword/stem normalization)
+  // helps match exact clause numbers, IDs, headings, and table cells.
+  const looseQueryExpr = buildLooseTsQuerySql();
   const ftsRes = await db.query<RawRow>(
     `SELECT c.id AS chunk_id,
             c.document_id,
@@ -156,7 +166,7 @@ export async function retrieveForUser(
             c.chunk_type,
             c.content,
             (1 - (c.embedding <=> $2::vector))::float8 AS cosine_sim,
-            ts_rank_cd(c.content_tsv, websearch_to_tsquery('english', $3))::float8 AS fts_rank
+            ts_rank_cd(c.content_tsv, ${looseQueryExpr})::float8 AS fts_rank
      FROM chunks c
      JOIN document_versions dv ON dv.id = c.version_id
      JOIN documents d ON d.id = c.document_id
@@ -165,7 +175,8 @@ export async function retrieveForUser(
        AND d.user_id = $1
        AND dv.is_current = TRUE
        AND dv.status = 'ready'
-       AND c.content_tsv @@ websearch_to_tsquery('english', $3)
+       AND ${looseQueryExpr} IS NOT NULL
+       AND c.content_tsv @@ ${looseQueryExpr}
      ORDER BY fts_rank DESC
      LIMIT $4`,
     [userId, vecLiteral, query, candidateLimit]

@@ -30,7 +30,7 @@ const envSchema = z.object({
   OPENAI_EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
 
   EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
-  RAG_TOP_K: z.coerce.number().int().min(1).max(20).default(6),
+  RAG_TOP_K: z.coerce.number().int().min(1).max(20).default(8),
   RAG_MIN_SIMILARITY: z.coerce.number().min(0).max(1).default(0.35),
 });
 

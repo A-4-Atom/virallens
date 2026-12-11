@@ -288,6 +288,17 @@ export function extractPageBlocksFromTokens(
     textLines = [];
   };
 
+  let prevTextY: number | null = null;
+  // Estimate typical line spacing on this page so large vertical gaps insert paragraph breaks
+  const yDeltas: number[] = [];
+  for (let k = 1; k < lines.length; k++) {
+    const d = Math.abs(lines[k - 1].y - lines[k].y);
+    if (d > 4 && d < 40) yDeltas.push(d);
+  }
+  yDeltas.sort((a, b) => a - b);
+  const typicalSpacing =
+    yDeltas.length > 0 ? yDeltas[Math.floor(yDeltas.length / 2)] : 14;
+
   while (i < lines.length) {
     // A table run requires >= 2 consecutive multi-column lines
     if (
@@ -296,6 +307,7 @@ export function extractPageBlocksFromTokens(
       lines[i + 1].cells.length >= 2
     ) {
       flushText();
+      prevTextY = null;
       const tableRun: VisualLine[] = [lines[i], lines[i + 1]];
       i += 2;
 
@@ -330,7 +342,18 @@ export function extractPageBlocksFromTokens(
       continue;
     }
 
-    textLines.push(lines[i].cells.map((c) => c.text).join(' '));
+    const lineText = lines[i].cells.map((c) => c.text).join(' ').trim();
+    const isHeadingOrBullet =
+      /^(•|-|\*|\d+\.)\s/.test(lineText) ||
+      (/^[A-Z][A-Z\s/&-]{3,40}:?$/.test(lineText) && lineText.length <= 45);
+    const hasLargeVerticalGap =
+      prevTextY !== null && Math.abs(prevTextY - lines[i].y) > typicalSpacing * 1.45;
+
+    if (textLines.length > 0 && (hasLargeVerticalGap || isHeadingOrBullet)) {
+      textLines.push('');
+    }
+    textLines.push(lineText);
+    prevTextY = lines[i].y;
     i++;
   }
 
