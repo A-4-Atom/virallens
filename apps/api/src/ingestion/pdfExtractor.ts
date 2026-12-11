@@ -1,10 +1,11 @@
 import type { ExtractedBlock, ExtractionResult } from './textExtractor.js';
 
-interface PositionedToken {
+export interface PositionedToken {
   text: string;
   x: number;
   y: number;
   width: number;
+  fontName?: string;
 }
 
 interface VisualLine {
@@ -17,12 +18,141 @@ const Y_TOLERANCE = 3.5;
 const COLUMN_GAP_THRESHOLD = 14;
 const COLUMN_CLUSTER_TOLERANCE = 16;
 
+const SPECIAL_SHIFTED_GLYPHS: Record<number, string> = {
+  133: '£',
+  179: '“',
+  180: '‘',
+  181: '”',
+  182: '’',
+  191: 'fi',
+  192: 'fl',
+};
+
+function englishReadabilityScore(text: string): number {
+  let score = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c > 0 && c < 32) {
+      score -= 4; // Control characters are never valid prose
+    } else if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+      score += 2;
+    } else if (c === 32) {
+      score += 1.5;
+    } else if (c >= 48 && c <= 57) {
+      score += 1;
+    } else if (c === 44 || c === 46 || c === 58 || c === 45) {
+      score += 0.5;
+    } else if (c === 91 || c === 92 || c === 93 || c === 94 || c === 95 || c === 123 || c === 125) {
+      score -= 1.5;
+    }
+  }
+  return score;
+}
+
+function decodeShifted29(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 32) {
+      // pdfjs normalizes some separator/bracket control codes to 0x20; preserve as space
+      out += ' ';
+    } else if (code >= 3 && code <= 97) {
+      out += String.fromCharCode(code + 29);
+    } else if (SPECIAL_SHIFTED_GLYPHS[code]) {
+      out += SPECIAL_SHIFTED_GLYPHS[code];
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+/**
+ * Repair PDF fonts whose missing ToUnicode CMap causes TrueType glyph indices
+ * to be extracted shifted by -29 (where ASCII space 32 appears as \x03).
+ */
+export function repairGlyphShiftedTokens(
+  tokens: PositionedToken[]
+): PositionedToken[] {
+  const byFont = new Map<string, string[]>();
+  for (const t of tokens) {
+    if (!t.fontName || !t.text) continue;
+    const arr = byFont.get(t.fontName) ?? [];
+    arr.push(t.text);
+    byFont.set(t.fontName, arr);
+  }
+
+  const shiftedFonts = new Set<string>();
+  for (const [fontName, samples] of byFont.entries()) {
+    const joined = samples.join('');
+    let ctrlCount = 0;
+    for (let i = 0; i < joined.length; i++) {
+      const code = joined.charCodeAt(i);
+      if (code > 0 && code < 32) ctrlCount++;
+    }
+    if (ctrlCount === 0) continue;
+
+    const decoded = decodeShifted29(joined);
+    if (englishReadabilityScore(decoded) > englishReadabilityScore(joined)) {
+      shiftedFonts.add(fontName);
+    }
+  }
+
+  if (shiftedFonts.size === 0) {
+    return tokens;
+  }
+
+  return tokens.map((t) =>
+    t.fontName && shiftedFonts.has(t.fontName)
+      ? { ...t, text: decodeShifted29(t.text) }
+      : t
+  );
+}
+
+/**
+ * Remove duplicate drop-shadow/stroke glyphs drawn at identical or overlapping coordinates.
+ */
+export function deduplicateOverlappingTokens(
+  tokens: PositionedToken[]
+): PositionedToken[] {
+  const seenExact = new Set<string>();
+  const unique: PositionedToken[] = [];
+
+  for (const tok of tokens) {
+    if (!tok.text) continue;
+    const key = `${Math.round(tok.x)}:${Math.round(tok.y)}:${tok.text}`;
+    if (seenExact.has(key)) continue;
+    seenExact.add(key);
+    unique.push(tok);
+  }
+
+  // Drop single-character ghost glyphs overlapping inside a wider multi-char token at same Y
+  return unique.filter((tok) => {
+    const trimmed = tok.text.trim();
+    if (trimmed.length > 2) return true;
+    return !unique.some((other) => {
+      if (other === tok || other.text.trim().length <= 3) return false;
+      if (Math.abs(other.y - tok.y) > 2) return false;
+      const otherEnd = other.x + Math.max(other.width, other.text.length * 4);
+      const tokEnd = tok.x + Math.max(tok.width, tok.text.length * 3);
+      return (
+        tok.x >= other.x - 2 &&
+        tokEnd <= otherEnd + 2 &&
+        other.text.includes(trimmed)
+      );
+    });
+  });
+}
+
 /**
  * Group positioned PDF text tokens into visual horizontal lines and split each line
  * into cell segments wherever there is a wide horizontal gap.
  */
 export function buildVisualLines(tokens: PositionedToken[]): VisualLine[] {
-  const nonEmpty = tokens.filter((t) => t.text.trim().length > 0);
+  const repaired = deduplicateOverlappingTokens(
+    repairGlyphShiftedTokens(tokens)
+  );
+  const nonEmpty = repaired.filter((t) => t.text.trim().length > 0);
   if (nonEmpty.length === 0) return [];
 
   // PDF Y coordinates run bottom-to-top, so descending Y = top-to-bottom reading order
@@ -256,6 +386,10 @@ export async function extractFromPdfBuffer(
             x: transform[4] ?? 0,
             y: transform[5] ?? 0,
             width: typeof item.width === 'number' ? item.width : 0,
+            fontName:
+              'fontName' in item && typeof item.fontName === 'string'
+                ? item.fontName
+                : undefined,
           });
           totalChars += item.str.trim().length;
         }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { chunkExtractedBlocks } from '../ingestion/chunker.js';
 import { validateUploadedFile } from '../ingestion/fileCheck.js';
-import { extractPageBlocksFromTokens } from '../ingestion/pdfExtractor.js';
+import {
+  extractPageBlocksFromTokens,
+  repairGlyphShiftedTokens,
+  deduplicateOverlappingTokens,
+} from '../ingestion/pdfExtractor.js';
 import { extractFromTextBuffer } from '../ingestion/textExtractor.js';
 
 describe('validateUploadedFile', () => {
@@ -86,6 +90,35 @@ describe('coordinate-based PDF table reconstruction', () => {
       type: 'text',
       content: 'All plans include 99.9% uptime SLA.',
     });
+  });
+
+  it('repairs -29 glyph-shifted PDF fonts and removes duplicate shadow glyphs', () => {
+    const shifted = repairGlyphShiftedTokens([
+      {
+        text: '6WURQJ\x03SURJUDPPLQJ\x03VNLOOV',
+        x: 50,
+        y: 700,
+        width: 120,
+        fontName: 'g_d0_f9',
+      },
+      {
+        text: 'Normal untouched font',
+        x: 50,
+        y: 680,
+        width: 100,
+        fontName: 'g_d0_f1',
+      },
+    ]);
+    expect(shifted[0].text).toBe('Strong programming skills');
+    expect(shifted[1].text).toBe('Normal untouched font');
+
+    const deduped = deduplicateOverlappingTokens([
+      { text: 'Salary range:', x: 0, y: 676, width: 62 },
+      { text: 'y', x: 23.6, y: 676, width: 5.5 },
+      { text: 'y', x: 23.6, y: 676, width: 5.5 },
+    ]);
+    expect(deduped).toHaveLength(1);
+    expect(deduped[0].text).toBe('Salary range:');
   });
 });
 
