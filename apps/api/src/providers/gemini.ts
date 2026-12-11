@@ -31,8 +31,6 @@ export class GeminiLLMProvider implements LLMProvider {
       parts: [{ text: m.content }],
     }));
 
-    const isGemini4 = this.model.includes('gemini-4');
-
     const stream = await withRetry(
       () =>
         this.client.models.generateContentStream({
@@ -41,9 +39,6 @@ export class GeminiLLMProvider implements LLMProvider {
           config: {
             systemInstruction: params.systemPrompt,
             temperature: 0.1,
-            ...(isGemini4
-              ? { thinkingConfig: { thinkingLevel: 'LOW' as const } }
-              : {}),
           },
         }),
       { label: 'gemini.streamChat' }
