@@ -16,9 +16,10 @@ out/
 !.env.example
 
 # Local uploads & runtime data
-uploads/
-storage/
-pgdata/
+/uploads/
+/storage/
+/pgdata/
+apps/api/uploads/
 
 # Logs & OS files
 *.log
