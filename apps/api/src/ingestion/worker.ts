@@ -148,6 +148,13 @@ export class IngestionWorker {
           return [] as string[];
         }
 
+        // Ensure idempotency if a version is reprocessed after a crash
+        await client.query(
+          `DELETE FROM chunks
+           WHERE version_id = $1 AND user_id = $2`,
+          [version.id, userId]
+        );
+
         await this.insertChunkBatch(
           client,
           userId,
